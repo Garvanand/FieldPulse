@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  fieldpulse:
+    build: .
+    container_name: fieldpulse_api
+    ports:
+      - "8007:8007"
+    environment:
+      - ENVIRONMENT=production
+      - REDIS_URL=redis://agentos_redis:6379/8
+      - DATABASE_URL=postgresql+asyncpg://agentos:secret@agentos_postgres:5432/agentos
+      - TIMESCALE_URL=postgresql://postgres:secret@timescaledb:5432/fieldpulse
+    env_file:
+      - .env
+    depends_on:
+      - timescaledb
+    networks:
+      - agentos_network
+
+  fieldpulse_worker:
+    build: .
+    container_name: fieldpulse_worker
+    command: ["celery", "-A", "fieldpulse.worker.celery_app", "worker", "--loglevel=info"]
+    environment:
+      - REDIS_URL=redis://agentos_redis:6379/8
+      - TIMESCALE_URL=postgresql://postgres:secret@timescaledb:5432/fieldpulse
+    env_file:
+      - .env
+    depends_on:
+      - timescaledb
+    networks:
+      - agentos_network
+
+  fieldpulse_beat:
+    build: .
+    container_name: fieldpulse_beat
+    command: ["celery", "-A", "fieldpulse.worker.celery_app", "beat", "--loglevel=info"]
+    environment:
+      - REDIS_URL=redis://agentos_redis:6379/8
+      - TIMESCALE_URL=postgresql://postgres:secret@timescaledb:5432/fieldpulse
+    env_file:
+      - .env
+    depends_on:
+      - timescaledb
+    networks:
+      - agentos_network
+
+  timescaledb:
+    image: timescale/timescaledb:latest-pg15
+    container_name: fieldpulse_timescale
+    environment:
+      - POSTGRES_PASSWORD=secret
+      - POSTGRES_DB=fieldpulse
+    ports:
+      - "5433:5432"
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+    networks:
+      - agentos_network
+
+volumes:
+  timescaledb_data:
+
+networks:
+  agentos_network:
+    external: true
